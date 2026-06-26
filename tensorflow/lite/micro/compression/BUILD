@@ -2,6 +2,12 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tflm_pip_deps//:requirements.bzl", "requirement")
 load(
+    "//python:py_rules.bzl",
+    "tflm_py_binary",
+    "tflm_py_library",
+    "tflm_py_test",
+)
+load(
     "//tensorflow/lite/micro:build_def.bzl",
     "INCOMPATIBLE_WITH_WINDOWS",
     "tflm_cc_library",
@@ -99,7 +105,7 @@ flatbuffer_py_library(
     srcs = ["metadata.fbs"],
 )
 
-py_test(
+tflm_py_test(
     name = "metadata_test_py",
     size = "small",
     srcs = ["metadata_test.py"],
@@ -107,9 +113,7 @@ py_test(
     target_compatible_with = INCOMPATIBLE_WITH_WINDOWS,
     deps = [
         "metadata_py",
-        "//:tflite_micro_shim",
         requirement("flatbuffers"),
-        requirement("tensorflow"),
     ],
 )
 
@@ -120,7 +124,7 @@ py_library(
     ],
     deps = [
         ":metadata_py",
-        ":model_facade",
+        ":model_editor",
         ":spec",
         "//tensorflow/lite/micro/tools:tflite_flatbuffer_align",
         requirement("absl_py"),
@@ -156,43 +160,18 @@ py_test(
     deps = [
         ":compress",
         ":metadata_py",
-        ":model_facade",
+        ":model_editor",
         ":spec",
-        ":test_models",
         "//tensorflow/lite/python:schema_py",
         requirement("bitarray"),
         requirement("numpy"),
-        requirement("tensorflow"),
     ],
 )
 
-py_library(
-    name = "model_facade",
-    srcs = ["model_facade.py"],
-    deps = [
-        "//:tflite_micro_shim",
-        "//tensorflow/lite/python:schema_py",
-        requirement("flatbuffers"),
-    ],
-)
-
-py_test(
-    name = "model_facade_test",
-    size = "small",
-    srcs = ["model_facade_test.py"],
-    target_compatible_with = INCOMPATIBLE_WITH_WINDOWS,
-    deps = [
-        ":model_facade",
-        ":test_models",
-        requirement("tensorflow"),
-    ],
-)
-
-py_library(
+tflm_py_library(
     name = "spec",
     srcs = ["spec.py"],
     deps = [
-        "//:tflite_micro_shim",
         requirement("pyyaml"),
     ],
 )
@@ -204,7 +183,6 @@ py_test(
     target_compatible_with = INCOMPATIBLE_WITH_WINDOWS,
     deps = [
         ":spec",
-        requirement("tensorflow"),
     ],
 )
 
@@ -224,34 +202,109 @@ py_test(
     deps = [
         ":spec",
         ":spec_builder",
-        requirement("tensorflow"),
     ],
 )
 
-py_library(
-    name = "test_models",
-    srcs = ["test_models.py"],
+tflm_py_library(
+    name = "tensor_type",
+    srcs = ["tensor_type.py"],
     deps = [
-        "//:tflite_micro_shim",
+        "//tensorflow/lite/python:schema_py",
+        requirement("numpy"),
+    ],
+)
+
+tflm_py_test(
+    name = "tensor_type_test",
+    size = "small",
+    srcs = ["tensor_type_test.py"],
+    deps = [
+        ":tensor_type",
+        "//tensorflow/lite/python:schema_py",
+        requirement("numpy"),
+    ],
+)
+
+tflm_py_library(
+    name = "model_editor",
+    srcs = ["model_editor.py"],
+    deps = [
+        ":tensor_type",
         "//tensorflow/lite/python:schema_py",
         requirement("flatbuffers"),
         requirement("numpy"),
     ],
 )
 
-py_test(
-    name = "test_models_test",
+tflm_py_test(
+    name = "model_editor_test",
     size = "small",
-    srcs = ["test_models_test.py"],
-    target_compatible_with = INCOMPATIBLE_WITH_WINDOWS,
+    srcs = ["model_editor_test.py"],
     deps = [
-        ":test_models",
+        ":model_editor",
         "//tensorflow/lite/python:schema_py",
-        requirement("tensorflow"),
+        requirement("numpy"),
     ],
 )
 
-py_binary(
+tflm_py_library(
+    name = "decode",
+    srcs = ["decode.py"],
+)
+
+tflm_py_test(
+    name = "decode_test",
+    size = "small",
+    srcs = ["decode_test.py"],
+    deps = [
+        ":decode",
+    ],
+)
+
+tflm_py_library(
+    name = "compressor",
+    srcs = ["compressor.py"],
+    deps = [
+        ":decode",
+        ":model_editor",
+        ":spec",
+    ],
+)
+
+tflm_py_library(
+    name = "lut",
+    srcs = ["lut.py"],
+    deps = [
+        ":compressor",
+        ":decode",
+        ":model_editor",
+        ":spec",
+        requirement("bitarray"),
+        requirement("numpy"),
+    ],
+)
+
+tflm_py_test(
+    name = "lut_test",
+    size = "small",
+    srcs = ["lut_test.py"],
+    tags = [
+        "noasan",
+        "nomsan",
+        "noubsan",
+    ],
+    deps = [
+        ":compressor",
+        ":decode",
+        ":lut",
+        ":model_editor",
+        ":spec",
+        "//tensorflow/lite/python:schema_py",
+        requirement("numpy"),
+    ],
+)
+
+tflm_py_binary(
     name = "view",
     srcs = [
         "view.py",
@@ -259,7 +312,7 @@ py_binary(
     target_compatible_with = INCOMPATIBLE_WITH_WINDOWS,
     deps = [
         ":metadata_py",
-        "//:tflite_micro_shim",
+        ":tensor_type",
         "//tensorflow/lite/python:schema_py",
         requirement("absl_py"),
         requirement("bitarray"),
